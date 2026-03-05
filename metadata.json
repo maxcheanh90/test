@@ -1,0 +1,5 @@
+{
+  "name": "LiveBrief",
+  "description": "A responsible content aggregator with live scraping, interactive UI, and spell-check features.",
+  "requestFramePermissions": []
+}

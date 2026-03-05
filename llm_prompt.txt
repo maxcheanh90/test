@@ -1,0 +1,103 @@
+Enhance the existing LiveBrief starter project so it **extracts and displays images found inside scraped paragraphs (not just thumbnails)** and **finds and plays latest viral music via word-matching**, then output a runnable repository scaffold with the changes. Paste the entire response from the model as files (file tree + full contents). Follow the responsible scraping rules below exactly.
+
+--- High-level goals (apply to the existing repo scaffold)
+1. When scraping each source, if an item’s paragraph or article body contains one or more images, extract the image URLs and include them in the normalized item as `images: [ ... ]`. On the frontend show those images inline in the item card.
+2. Implement image zoom behavior so that **当用户点击或将鼠标悬停在图片上时，放大图片。** Provide both hover-scale and click-to-open modal zoom implementations. Add CSS and JS in `public/styles.css` and `public/app.js` respectively.
+3. Add a **word-matching "viral music" search** feature:
+   - Implement a backend endpoint `GET /api/viral-music?query=WORD` that searches public, non-authenticated sources for trending/viral music matching `WORD` (examples: public RSS feeds for music charts, public trending pages, YouTube Music RSS or public playlists, SoundCloud public pages, or other public endpoints). Prefer RSS or public HTML pages; do not require API keys.
+   - The search should use a **word-matching algorithm**: normalize the query and candidate titles/metadata (lowercase, remove punctuation), compute simple token overlap and a relevance score, and return the top N matches with `{ title, artist, sourceUrl, audioUrl (if available), thumbnail }`.
+   - If an audio file URL is not directly available, include the source page URL and attempt to extract any direct audio or embeddable stream links that are publicly accessible. Do not bypass protections or authentication.
+   - Rate-limit and cache results for a short TTL (e.g., 60–120 seconds) to avoid excessive requests.
+4. On the frontend add a **Viral Music** UI panel:
+   - A search box where the user types a word (or clicks suggested trending keywords).
+   - When results are shown, display thumbnail, title, artist, and a **Play** button. Clicking Play should play the audio in an on-page `<audio>` player. If only an embeddable stream is available, use an `<iframe>` or provide a clear link and a preview if allowed.
+   - Use the same zoom behavior for any images returned with music items.
+5. Ensure the existing spell-check and aggregator features remain functional and integrated with the new image and music features.
+
+--- Required implementation details (must be included in generated files)
+- **Backend (`server.js` / `web.js`)**
+  - `web.js` (the `Web` class) must be updated to:
+    - In `parseRssOrHtml(url)` detect and extract images inside the article body or paragraph tags (e.g., `<img>` tags inside `<p>` or article content). Normalize them into `images: [url1, url2]`.
+    - Provide a configurable `maxImagesPerItem` option (default 3).
+    - Keep robots.txt checks, rate limiting (default 1500 ms), exponential backoff, and retry limits.
+  - Add a new route `GET /api/viral-music?query=WORD` that:
+    - Accepts a `query` parameter.
+    - Uses the `Web` class to fetch a small set of public music/trending sources (configurable list in a `config` section) and performs **word-matching** against titles/descriptions to find likely viral tracks.
+    - Returns JSON: `{ query, cached: boolean, results: [ { title, artist, source, sourceUrl, audioUrl, thumbnail, score } ] }`.
+    - Implements caching and rate-limiting server-side.
+  - Keep `GET /api/aggregate` and `GET /api/check-spell` working; include images in aggregate output.
+  - All network calls must include a configurable `User-Agent` and contact placeholder.
+  - Log when images are found or when no images are available for an item.
+
+- **Frontend (`public/index.html`, `public/app.js`, `public/styles.css`)**
+  - Display `images` from aggregated items inline. For each image:
+    - Add `class="zoomable"` and implement hover scale and click modal zoom.
+    - Ensure accessibility: `alt` attributes, keyboard closable modal.
+  - Implement the audio player and music panel:
+    - Search box that calls `/api/viral-music?query=...`.
+    - Render results with a `Play` button that sets `#player.src` and calls `player.play()`.
+    - If `audioUrl` is missing but `sourceUrl` exists, show a `Open source` link and attempt to show an embeddable preview if allowed.
+  - Implement the **word-matching** logic client-side only for UI ranking/filters (server must be authoritative).
+  - Implement `generateComments(items)` to include comments about images and music (e.g., "This article includes images", "Music match: high relevance") and show them under each item.
+  - Add UI instructions in the page explaining how to test image zoom and music play.
+
+--- Word-matching algorithm specification (for the LLM to implement)
+- Normalize strings: lowercase, remove punctuation, split on whitespace.
+- Compute token overlap score: `overlap = |tokens(query) ∩ tokens(title+artist+tags)|`.
+- Compute normalized score: `score = overlap / max(|tokens(query)|, 1)`.
+- Boost score by recency if `publishedAt` is within last 7 days.
+- Return top 10 results sorted by `score` then recency.
+- Provide clear comments in code explaining the algorithm and where to tune thresholds.
+
+--- Sources, examples, and testing
+- Provide a configurable list of **safe-to-crawl example sources** for music and news (public RSS or public HTML pages). Example suggestions (the generated code must not hardcode private keys):
+  - Public music charts RSS or public pages (e.g., Billboard public pages if allowed, SoundCloud public pages, YouTube Music trending pages — only if publicly accessible without authentication).
+  - Public RSS feeds for tech/news for aggregate testing.
+- In `README.md` include step-by-step instructions to test:
+  - How to run the server.
+  - How to test image extraction: call `/api/aggregate` and show sample JSON with `images` fields; then open the UI and click/hover images to see zoom.
+  - How to test viral music: search a word like `dance`, `viral`, `remix` and click Play to hear audio.
+  - Explain limitations: some sources may not expose direct audio URLs; the app will show source links in that case.
+
+--- Responsible scraping and safety (must be included verbatim in the generated repo)
+When generating or running the crawler, the code and README must include this exact compliance block:
+
+```
+Responsible scraping rules:
+• Respect the website’s robots.txt and terms of service.
+• Do not bypass CAPTCHA, authentication systems, or anti-bot protections.
+• Avoid excessive requests by implementing rate limiting and delays.
+• Only access publicly available data.
+• Do not attempt to hack, exploit, or crack any website.
+• The generated code should prioritize compliance, transparency, and server-friendly behavior.
+```
+
+--- Output requirements for Google AI Studio
+Produce a single reply that contains:
+1. A zip-like file tree listing with full file contents for the updated repo (including `package.json`, `server.js`, `web.js`, `public/index.html`, `public/app.js`, `public/styles.css`, `README.md`, `llm_prompt.txt`, `sample_output.md`).
+2. Ensure `web.js` and `server.js` implement the image extraction and `/api/viral-music` endpoint as specified.
+3. Ensure frontend files implement image zoom on hover/click (当用户点击或将鼠标悬停在图片上时，放大图片。) and playable viral music results.
+4. Include `llm_prompt.txt` containing this entire prompt verbatim.
+5. Include `README.md` with run instructions, testing steps, and a short note about sources and limitations.
+6. End the response with a short checklist of manual review steps (security, rate-limit tuning, legal review of sources).
+
+--- Constraints and clarifications
+- Do not include any private API keys or credentials.
+- Do not attempt to bypass any site protections.
+- Use only public, non-authenticated endpoints for music discovery; if direct audio is unavailable, return sourceUrl and a thumbnail.
+- Keep dependencies minimal and list them in `package.json`.
+- Make the code clear and commented so a student can understand and extend it.
+
+Produce the complete prompt output (files + contents) so I can paste it into Google AI Studio and get a runnable project that includes the new image extraction/zoom and viral-music word-matching + play features.
+
+---
+Manual Edits Changelog:
+1. Converted the generated JavaScript code to TypeScript for better type safety in the AI Studio environment.
+2. Integrated the Express backend with Vite middleware to support the React frontend.
+3. Added `lucide-react` and `motion` for a more "crafted" UI feel.
+4. Implemented a real-time spell-check proxy to `dictionaryapi.dev`.
+5. Added a heuristic-based "Live Insights" generator for contextual comments.
+6. Enhanced the `Web` class to extract multiple images from article bodies.
+7. Implemented a word-matching algorithm for music search with token overlap scoring.
+8. Added a "Viral Music" panel to the frontend with play/open-source functionality.
+9. Implemented hover-scale and click-modal zoom for all images.
